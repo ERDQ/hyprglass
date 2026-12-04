@@ -766,6 +766,34 @@ void CGlassLayerSurface::compositeAndRestore(Render::CRenderContext& ctx, PHLMON
                     maskInfo.coverage    = coverage * std::clamp(alpha, 0.0f, 1.0f);
                 }
             }
+            // Same switch: the glass shape (edge, lens, refraction, highlights) follows the requested region's
+            // bounding box instead of the whole layer, so a pill inside a wide layer gets its own liquid glass.
+            // The corner radius is read from the top shape's stair-stepped left edge (Qt/pixman rounded region).
+            if (maskInfo.alphaThreshold > 0.0f) {
+                if (m_cachedTransformedRegion.empty())
+                    m_cachedTransformedRegion = transformedBlurRegion(monitor, box);
+                const auto ext   = m_cachedTransformedRegion.getExtents();
+                const auto rects = m_cachedTransformedRegion.getRects();
+                if (ext.w > 0.0 && ext.h > 0.0 && !rects.empty()) {
+                    // bands are y-sorted: the top shape's left edge moves left until the rounded corner ends
+                    int bandY1 = rects[0].y1, bandY2 = rects[0].y2, minX = rects[0].x1, prevX = INT32_MAX, cornerEnd = rects[0].y1;
+                    for (size_t i = 0; i <= rects.size(); i++) {
+                        const bool newBand = i == rects.size() || rects[i].y1 != bandY1;
+                        if (newBand) {
+                            if (bandY1 != rects[0].y1 && bandY1 != cornerEnd) break;       // gap: next shape
+                            if (minX >= prevX) break;                                      // edge stopped moving: corner done
+                            prevX = minX; cornerEnd = bandY2;
+                            if (i == rects.size()) break;
+                            bandY1 = rects[i].y1; bandY2 = rects[i].y2; minX = rects[i].x1;
+                        } else
+                            minX = std::min(minX, (int)rects[i].x1);
+                    }
+                    const float maxR = static_cast<float>(std::min(ext.w, ext.h)) / 2.0f;
+                    cornerRadius     = std::clamp(static_cast<float>(cornerEnd - ext.y) + 1.0f, 0.0f, maxR);
+                    maskInfo.glassBoxOffsetPx = Vector2D(ext.x - box.x, ext.y - box.y);
+                    maskInfo.glassBoxSizePx   = Vector2D(ext.w, ext.h);
+                }
+            }
 
             // Reuses sampleAndRedirect()'s computation from this same frame
             // (guarded by m_redirectedThisFrame above, so it did run); recomputes
