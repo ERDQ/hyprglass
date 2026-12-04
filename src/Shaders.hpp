@@ -353,15 +353,26 @@ void main() {
         if (maskMode == 1) {
             vec2 pixelPos = uv * fullSize;
             bool insideRegion = false;
+            // With a mask threshold set, the region is only a coarse "where": it is grown by a few pixels and the
+            // layer's own (antialiased) alpha cuts the edge, like alpha mode. Stops stair-stepped rounded corners.
+            bool regionAA = (maskAlphaThreshold > 0.0);
+            float grow = regionAA ? 3.0 : 0.0;
             for (int i = 0; i < regionRectCount; i++) {
                 vec4 r = regionRects[i];
-                if (pixelPos.x >= r.x && pixelPos.y >= r.y &&
-                    pixelPos.x <= r.x + r.z && pixelPos.y <= r.y + r.w) {
+                if (pixelPos.x >= r.x - grow && pixelPos.y >= r.y - grow &&
+                    pixelPos.x <= r.x + r.z + grow && pixelPos.y <= r.y + r.w + grow) {
                     insideRegion = true;
                     break;
                 }
             }
             if (!insideRegion) { fragColor = surfacePixel; return; } // premultiplied, output as-is
+            if (regionAA) {
+                if (surfacePixel.a < maskAlphaThreshold) { fragColor = surfacePixel; return; }
+                if (maskCoverage > 0.0) {
+                    float t = clamp((surfacePixel.a - maskAlphaThreshold) / maskCoverage, 0.0, 1.0);
+                    maskRamp = t * t * (3.0 - 2.0 * t);
+                }
+            }
         } else {
             // Below the threshold the content gets no glass but is still drawn
             // (shadows, faint fills), like outside a region.

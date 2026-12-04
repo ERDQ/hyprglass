@@ -755,7 +755,17 @@ void CGlassLayerSurface::compositeAndRestore(Render::CRenderContext& ctx, PHLMON
         }
         case EMaskSource::PROTOCOL_REGION: {
             maskInfo.maskMode       = 1;
-            maskInfo.alphaThreshold = 0.0f; // unused in region mode
+            // Region mode: 0 (default) = the region alone cuts the glass. Above 0 the region is grown a few px and
+            // the layer's alpha cuts the edge (antialiased corners), see the shader.
+            {
+                // only an explicit threshold (above the 0.001 default) turns it on: other region layers are unchanged
+                const float maskThreshold = resolveMaskThreshold() > 0.01f ? resolveMaskThreshold() : 0.0f;
+                maskInfo.alphaThreshold   = maskThreshold * std::clamp(alpha, 0.0f, 1.0f);
+                if (maskThreshold > 0.0f) {
+                    const float coverage = std::clamp(resolveMaskFeather(), 0.0f, std::max(0.0f, 1.0f - maskThreshold));
+                    maskInfo.coverage    = coverage * std::clamp(alpha, 0.0f, 1.0f);
+                }
+            }
 
             // Reuses sampleAndRedirect()'s computation from this same frame
             // (guarded by m_redirectedThisFrame above, so it did run); recomputes
