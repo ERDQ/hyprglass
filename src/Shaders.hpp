@@ -352,26 +352,24 @@ void main() {
 
         if (maskMode == 1) {
             vec2 pixelPos = uv * fullSize;
-            bool insideRegion = false;
-            // With a mask threshold set, the region is only a coarse "where": it is grown by a few pixels and the
-            // layer's own (antialiased) alpha cuts the edge, like alpha mode. Stops stair-stepped rounded corners.
+            // With a mask threshold set: inside the requested region the glass is always full; the region is also
+            // grown by a few pixels where the layer's own alpha (above the threshold: not the shadow) decides, so
+            // the stair-stepped region edge never shows. The glass box's rounded corners smooth the outline.
             bool regionAA = (maskAlphaThreshold > 0.0);
-            float grow = regionAA ? 3.0 : 0.0;
+            bool insideRegion = false, insideGrown = false;
             for (int i = 0; i < regionRectCount; i++) {
                 vec4 r = regionRects[i];
-                if (pixelPos.x >= r.x - grow && pixelPos.y >= r.y - grow &&
-                    pixelPos.x <= r.x + r.z + grow && pixelPos.y <= r.y + r.w + grow) {
+                if (pixelPos.x >= r.x && pixelPos.y >= r.y &&
+                    pixelPos.x <= r.x + r.z && pixelPos.y <= r.y + r.w) {
                     insideRegion = true;
                     break;
                 }
+                if (regionAA && pixelPos.x >= r.x - 3.0 && pixelPos.y >= r.y - 3.0 &&
+                    pixelPos.x <= r.x + r.z + 3.0 && pixelPos.y <= r.y + r.w + 3.0)
+                    insideGrown = true;
             }
-            if (!insideRegion) { fragColor = surfacePixel; return; } // premultiplied, output as-is
-            if (regionAA) {
-                if (surfacePixel.a < maskAlphaThreshold) { fragColor = surfacePixel; return; }
-                if (maskCoverage > 0.0) {
-                    float t = clamp((surfacePixel.a - maskAlphaThreshold) / maskCoverage, 0.0, 1.0);
-                    maskRamp = t * t * (3.0 - 2.0 * t);
-                }
+            if (!insideRegion) {
+                if (!insideGrown || surfacePixel.a < maskAlphaThreshold) { fragColor = surfacePixel; return; } // premultiplied, output as-is
             }
         } else {
             // Below the threshold the content gets no glass but is still drawn
