@@ -8,6 +8,23 @@ Frosted blur, edge refraction, chromatic aberration, specular highlights — ful
 |:---:|:---:|
 | ![Dark theme](assets/dark-theme.png) | ![Light theme](assets/light-theme.png) |
 
+> [!NOTE]
+> **This is a fork of [hyprnux/hyprglass](https://github.com/hyprnux/hyprglass) for the [qshell](https://github.com/ERDQ/qshell) Quickshell config.**
+> It adds one patch on top of upstream, **region AA** (`region-aa` branch, the default here), which only changes layers that use
+> `mask_mode = "region"` together with an explicit `mask_threshold`. Everything else behaves like upstream:
+>
+> - the region is grown a few pixels and the layer's alpha cuts the edge, so a small shape (the qshell island) has no stair-stepped edge;
+> - the glass shape (bezel, lens, refraction) follows the requested region's box instead of the whole layer, with its corner radius read
+>   from the region (a pill gets a full capsule edge, drawn antialiased from the rounded-box SDF);
+> - the refraction pull is capped so a small pill never samples outside its box (it used to turn black).
+>
+> **The patch was written with AI (Claude, by Anthropic)** and tested by hand on one machine (Hyprland 0.57, NVIDIA).
+> Please report problems with it here, not to upstream.
+>
+> ```sh
+> hyprpm add https://github.com/ERDQ/hyprglass && hyprpm enable hyprglass
+> ```
+
 ## Installation
 
 ### hyprpm (recommended)
