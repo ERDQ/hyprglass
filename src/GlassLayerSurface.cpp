@@ -775,21 +775,31 @@ void CGlassLayerSurface::compositeAndRestore(Render::CRenderContext& ctx, PHLMON
                 const auto ext   = m_cachedTransformedRegion.getExtents();
                 const auto rects = m_cachedTransformedRegion.getRects();
                 if (ext.w > 0.0 && ext.h > 0.0 && !rects.empty()) {
-                    // bands are y-sorted: the top shape's left edge moves left until the rounded corner ends
-                    int bandY1 = rects[0].y1, bandY2 = rects[0].y2, minX = rects[0].x1, prevX = INT32_MAX, cornerEnd = rects[0].y1;
-                    for (size_t i = 0; i <= rects.size(); i++) {
-                        const bool newBand = i == rects.size() || rects[i].y1 != bandY1;
-                        if (newBand) {
-                            if (bandY1 != rects[0].y1 && bandY1 != cornerEnd) break;       // gap: next shape
-                            if (minX >= prevX) break;                                      // edge stopped moving: corner done
-                            prevX = minX; cornerEnd = bandY2;
-                            if (i == rects.size()) break;
-                            bandY1 = rects[i].y1; bandY2 = rects[i].y2; minX = rects[i].x1;
-                        } else
-                            minX = std::min(minX, (int)rects[i].x1);
+                    // Corner radius of the top shape (the pill), read from its stair-stepped rounded region.
+                    // Bands are y-sorted; the top shape ends at the first vertical gap. The corner ends at the first band whose
+                    // left edge reaches the shape's leftmost x. A rasterised circle reaches that column ~sqrt(r) rows early
+                    // (the last rows are less than half a pixel in), so r is solved from  r = y0 + sqrt(r - 0.25).
+                    struct SBand { int y1, y2, minX; };
+                    std::vector<SBand> bands;
+                    for (const auto& r : rects) {
+                        if (!bands.empty() && bands.back().y1 == r.y1) { bands.back().minX = std::min(bands.back().minX, (int)r.x1); continue; }
+                        if (!bands.empty() && r.y1 != bands.back().y2) break;          // gap: next shape
+                        bands.push_back({(int)r.y1, (int)r.y2, (int)r.x1});
                     }
+                    int shapeMinX = INT32_MAX;
+                    for (const auto& b : bands) shapeMinX = std::min(shapeMinX, b.minX);
+                    float y0 = 0.0f;
+                    for (const auto& b : bands)
+                        if (b.minX <= shapeMinX) { y0 = static_cast<float>(b.y1 - bands.front().y1); break; }
+                    float r = y0;
+                    if (y0 > 0.0f)
+                        for (int it = 0; it < 6; it++) r = y0 + std::sqrt(std::max(r - 0.25f, 0.0f));
                     const float maxR = static_cast<float>(std::min(ext.w, ext.h)) / 2.0f;
-                    cornerRadius     = std::clamp(static_cast<float>(cornerEnd - ext.y) + 1.0f, 0.0f, maxR);
+                    cornerRadius     = std::clamp(r, 0.0f, maxR);
+                    // a capsule (radius = half the height): snap to a full capsule, the glass edge is drawn from this
+                    // radius (antialiased SDF), not from the region
+                    if (cornerRadius > 0.85f * maxR)
+                        cornerRadius = maxR;
                     maskInfo.glassBoxOffsetPx = Vector2D(ext.x - box.x, ext.y - box.y);
                     maskInfo.glassBoxSizePx   = Vector2D(ext.w, ext.h);
                 }

@@ -369,7 +369,14 @@ void main() {
                     insideGrown = true;
             }
             if (!insideRegion) {
-                if (!insideGrown || surfacePixel.a < maskAlphaThreshold) { fragColor = surfacePixel; return; } // premultiplied, output as-is
+                // Inside the (grown) glass box of the top shape (the pill) the stair-stepped region does not cut: the glass
+                // box's rounded SDF (cornerAlpha below) gives an antialiased edge instead of a hard, jagged one.
+                // Only when the glass box really is a shape inside the layer (not the whole layer).
+                vec2 gp = pixelPos - glassBoxOffsetPx;
+                bool shapedBox = regionAA && (glassBoxSizePx.x < fullSize.x - 0.5 || glassBoxSizePx.y < fullSize.y - 0.5);
+                bool inGlassBox = shapedBox && gp.x >= -3.0 && gp.y >= -3.0 &&
+                                  gp.x <= glassBoxSizePx.x + 3.0 && gp.y <= glassBoxSizePx.y + 3.0;
+                if (!inGlassBox && (!insideGrown || surfacePixel.a < maskAlphaThreshold)) { fragColor = surfacePixel; return; } // premultiplied, output as-is
             }
         } else {
             // Below the threshold the content gets no glass but is still drawn
