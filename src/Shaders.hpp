@@ -513,6 +513,11 @@ void main() {
         lensFalloff = mix(edgeProximity * tailWindow, edgeProximity, refractionSpread);
     }
     float refractionMag = lensFalloff * refractionPx;
+    // Region AA (a small shape like a pill in a layer): the sample is only the region's box, so a pull longer
+    // than the shape itself clamps to the far edge of the box (e.g. the dark top of the screen) and the glass
+    // turns black. Cap the pull at a quarter of the shape's shorter side; windows and other layers are unchanged.
+    if (hasMask && maskMode == 1 && maskAlphaThreshold > 0.0)
+        refractionMag = min(refractionMag, 0.25 * minDim);
     vec2 dir = inwardDir;
 #ifndef HYPRGLASS_FEATURE_CONTOUR
     // (a traced outline already pulls along each edge's own normal)
